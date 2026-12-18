@@ -737,8 +737,10 @@ add_action( 'template_redirect', function () {
   and `?random` on any archive with a redirect to a random published post. The real risk is author
   discovery: `?author=N&random` redirects when author ID N exists and has a post, and 404s when it
   does not. Each redirect is also sent with `Cache-Control: no-store`, so a page cache cannot absorb
-  it. (The 7.2 betas also ran an uncached `ORDER BY RAND()` query; RC1 looks up 50 random post IDs
-  by primary key instead (core #66654), and sends a search with `?random` back to the search
+  it. (The 7.2 betas sorted every eligible post with an uncached `ORDER BY RAND()` query. WordPress
+  7.2 looks up 50 random post IDs by primary key instead, up to three times, and falls back to a
+  random sort of up to 1,000 posts only when those samples miss, keeping that pool in the object
+  cache for 10 minutes (core #66654). A search with `?random` goes back to the plain search
   (#66662).)
 
 Returning `false` from `wp_enable_random_content_redirect` drops the rewrite rules, hides the
@@ -749,8 +751,8 @@ Two details matter more than the filter. Core **saves** the `/random/` rewrite r
 outlive a change of answer: turn the redirects off and the saved rules still match `/random/`,
 which then renders the home page with a 200. The plugin records what the saved rules were built
 under and soft-flushes them when that differs. And in the 7.2 betas the random redirect ran inside
-`WP::main()`, before `template_redirect`, so the author-archive redirect never saw it; RC1 sends it
-from `template_redirect` at priority 100 (#66661). With author archives off, the plugin makes random
+`WP::main()`, before `template_redirect`, so the author-archive redirect never saw it; WordPress 7.2
+sends it from `template_redirect` at priority 100 (#66661). With author archives off, the plugin makes random
 author queries find nothing, so a real and an unknown author get the same 404 on either.
 
 ```php

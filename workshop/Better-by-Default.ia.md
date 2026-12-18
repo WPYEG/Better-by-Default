@@ -660,7 +660,7 @@ if ( wpyeg_defaults_enabled( 'hide_welcome_panel' ) ) {
 | `disable_post_passwords` | `no` | CSS hides the editor's password option |
 | `force_classic_editor` | `no` | four editor gates answered false |
 
-[The schema group is authoritative: emoji removal lives under Content, not Performance. The three comment and pingback settings are separate because a site may keep comments while closing new-post pings and suppressing self-pingbacks. Author and attachment redirects remove thin public pages, and WordPress 7.2's random post redirects are off because each one runs an uncached random-order query and the author form confirms which slugs exist, while the editor policies remain opt-in where they can disrupt an established workflow.]
+[The schema group is authoritative: emoji removal lives under Content, not Performance. The three comment and pingback settings are separate because a site may keep comments while closing new-post pings and suppressing self-pingbacks. Author and attachment redirects remove thin public pages, and WordPress 7.2's random post redirects are off because they add public addresses a page cache cannot absorb and the author form confirms which slugs exist, while the editor policies remain opt-in where they can disrupt an established workflow.]
 
 ---
 
