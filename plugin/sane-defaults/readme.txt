@@ -2,7 +2,7 @@
 Contributors: wpyeg
 Tags: security, updates, defaults, performance, cleanup
 Requires at least: 6.4
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
 Stable tag: 1.3.1
 License: GPLv3 or later
