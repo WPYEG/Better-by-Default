@@ -2932,6 +2932,7 @@ function wpyeg_defaults_password_is_pwned( $password ) {
 	$response = wp_remote_get(
 		'https://api.pwnedpasswords.com/range/' . $prefix,
 		array(
+			// phpcs:ignore WordPressVIPMinimum.Performance.RemoteRequestTimeout.timeout_timeout -- Runs only when someone sets a password, never on a page view, and fails open. 3 seconds would skip breach screening more often on slow hosts.
 			'timeout'             => 4,
 			'limit_response_size' => $limit,
 			'headers'             => array( 'Add-Padding' => 'true' ),
