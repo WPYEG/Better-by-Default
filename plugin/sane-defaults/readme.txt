@@ -4,7 +4,7 @@ Tags: security, updates, defaults, performance, cleanup
 Requires at least: 6.4
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.3.1
+Stable tag: 1.4.0
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -111,6 +111,14 @@ Yes. Drop the main PHP file into `wp-content/mu-plugins/` so the policy survives
 
 == Changelog ==
 
+= 1.4.0 =
+* "Disable comments" now hides only the comment types visitors write: ordinary comments, pingbacks, trackbacks and product reviews. It used to let only Notes through and hide every other type, which on WordPress 7.2 emptied the list of who reacted to a Note, made removing a reaction answer 404 and left reactions behind when a Note was deleted. It also hid WooCommerce order notes from shop staff and customers, and core's personal data export and erase tools found no stored comments. Those all work again. Other plugins' comment types are left to their own permission checks.
+* "Disable comments" also refuses new pingbacks, trackbacks and comments on the way in. Closing comments and pings did not stop every path that stores one, so a pingback or a comment with a variant type (`Comment`) could still be saved.
+* New filter `wpyeg_hidden_comment_types` lists the visitor types the teardown hides. `wpyeg_allowed_comment_types` still wins over it, and taking `note` off that list still closes Notes and their reactions.
+* "Disable author archives" now answers every author request with a plain 404 instead of a redirect home. A redirect is a soft 404, and it only covered authors who exist, so a real author got a redirect while an unknown one got a 404 and author IDs and slugs could be listed. Real, post-less and unknown authors, author slugs, `?author_name=` and author feeds now all get the same 404 page.
+* The random redirects help text and the defaults guide describe WordPress 7.2 as released: the risk is author discovery and a redirect no page cache can absorb, not a slow random query.
+* Tested up to WordPress 7.2.
+
 = 1.3.1 =
 * Breach screening no longer keeps Have I Been Pwned replies. A reply answers the check that asked for it and is then dropped, so the site stores no reply and no list of the hash prefixes it has looked up. Each password check makes one request; a request that checks the same password twice still asks once. Replies an earlier version kept are deleted at WordPress's next daily clean-up, along with the option that namespaced them.
 * On multisite, the two settings the main site holds for every site now need a Super Admin: the core update policy, because WordPress runs background updates from the main site only, and public names, because accounts are shared. For other administrators of the main site both controls are locked with the reason shown, and a save keeps the stored values. Single sites and a network's other sites are unaffected.
@@ -208,6 +216,9 @@ Yes. Drop the main PHP file into `wp-content/mu-plugins/` so the policy survives
 * Initial release.
 
 == Upgrade Notice ==
+
+= 1.4.0 =
+With comments disabled, Note reactions, WooCommerce order notes and personal data export and erase work again, while visitor comments, pingbacks and trackbacks stay closed. Closed author archives now answer a 404 instead of redirecting home.
 
 = 1.3.1 =
 Breach screening no longer keeps replies from Have I Been Pwned, and replies kept by earlier versions are deleted. On multisite, the main site's core update policy and public-names setting now need a Super Admin.
