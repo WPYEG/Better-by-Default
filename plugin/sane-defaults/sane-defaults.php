@@ -1028,6 +1028,12 @@ function wpyeg_defaults_bootstrap() {
 		add_filter( 'wp_privacy_personal_data_exporters', 'wpyeg_defaults_privacy_comment_callbacks', PHP_INT_MAX );
 		add_filter( 'wp_privacy_personal_data_erasers', 'wpyeg_defaults_privacy_comment_callbacks', PHP_INT_MAX );
 
+		// Hiding the form is not refusing the comment. comments_open and
+		// pings_open are filters a later plugin can reopen, and code calling
+		// wp_new_comment() never asks them, so refuse visitor types last, where
+		// every core comment path asks.
+		add_filter( 'pre_comment_approved', 'wpyeg_defaults_refuse_closed_comment', PHP_INT_MAX, 2 );
+
 		// The single-item REST route builds no query; guard its dispatch only.
 		add_filter( 'rest_request_before_callbacks', 'wpyeg_defaults_guard_rest_comment', 10, 3 );
 
@@ -1828,7 +1834,8 @@ function wpyeg_defaults_normalize_comment_type( $type ) {
  * Whether a comment type is one that "comments off" hides.
  *
  * Takes query values as well as stored types: `all` and `comments` include
- * comments, and `pings` is pingbacks and trackbacks.
+ * comments, and `pings` is pingbacks and trackbacks. `note` and `reaction`
+ * are hidden only when `note` is taken off wpyeg_allowed_comment_types.
  *
  * @param string $type A stored comment type or a query type value.
  * @return bool
@@ -1845,6 +1852,12 @@ function wpyeg_defaults_is_hidden_comment_type( $type ) {
 	}
 
 	if ( in_array( $type, array( 'all', 'comments', 'pings' ), true ) ) {
+		return true;
+	}
+
+	// Notes are on the allowed list by default, and taking them off it is how a
+	// site closes them too. Their reactions go with them.
+	if ( in_array( $type, array( 'note', 'reaction' ), true ) ) {
 		return true;
 	}
 
@@ -1935,9 +1948,10 @@ function wpyeg_defaults_empty_comment_queries( $comment_data, $query ) {
 
 	if ( 0 < $visible_count ) {
 		if ( $visible_count < count( $requested ) ) {
-			foreach ( $visible as $var => $types ) {
-				$query->query_vars[ $var ] = $types;
-			}
+			// WP_Comment_Query merges `type` and `type__in`, so replace both
+			// inputs with the visible types.
+			$query->query_vars['type']     = '';
+			$query->query_vars['type__in'] = array_values( array_unique( array_merge( ...array_values( $visible ) ) ) );
 		}
 
 		return $comment_data;
@@ -2017,6 +2031,41 @@ function wpyeg_defaults_export_comment_personal_data( $email_address, $page = 1 
  */
 function wpyeg_defaults_erase_comment_personal_data( $email_address, $page = 1 ) {
 	return wpyeg_defaults_run_privacy_comment_callback( 'wp_comments_personal_data_eraser', $email_address, $page );
+}
+
+/**
+ * Refuse a visitor comment submitted while comments are disabled.
+ *
+ * The pre_comment_approved filter is the last word on every path that creates
+ * a comment through core: the form handler, the REST controller, XML-RPC,
+ * pingbacks and any plugin calling wp_new_comment(), each through wp_allow_comment(). A
+ * WP_Error there makes each refuse it in its own way. Notes, reactions and
+ * other non-visitor types keep their approval. Ported from Keel
+ * (newlocalmedia/Keel#444); code calling wp_insert_comment() directly is not
+ * covered and is not meant to be.
+ *
+ * @param int|string|WP_Error $approved    The approval status so far.
+ * @param array               $commentdata The comment being submitted.
+ * @return int|string|WP_Error
+ */
+function wpyeg_defaults_refuse_closed_comment( $approved, $commentdata ) {
+	$type = is_array( $commentdata ) && isset( $commentdata['comment_type'] ) ? (string) $commentdata['comment_type'] : '';
+
+	if ( ! wpyeg_defaults_is_hidden_comment_type( $type ) ) {
+		return $approved;
+	}
+
+	// Core's code and status for a closed post. wp-comments-post.php casts the
+	// error data to an int; the REST server reads data['status'].
+	$is_rest = function_exists( 'wp_is_rest_endpoint' )
+		? wp_is_rest_endpoint()
+		: ( defined( 'REST_REQUEST' ) && REST_REQUEST );
+
+	return new WP_Error(
+		'comment_closed',
+		__( 'Comments are closed on this site.', 'sane-defaults' ),
+		$is_rest ? array( 'status' => 403 ) : 403
+	);
 }
 
 /**
