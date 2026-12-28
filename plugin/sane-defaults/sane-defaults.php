@@ -1022,6 +1022,12 @@ function wpyeg_defaults_bootstrap() {
 		// most of all — goes to the database and answers normally without this.
 		add_filter( 'comments_pre_query', 'wpyeg_defaults_empty_comment_queries', 10, 2 );
 
+		// Core's personal data exporter and eraser find comments with an
+		// untyped query. Let them through while they run, so privacy requests
+		// still cover stored comments.
+		add_filter( 'wp_privacy_personal_data_exporters', 'wpyeg_defaults_privacy_comment_callbacks', PHP_INT_MAX );
+		add_filter( 'wp_privacy_personal_data_erasers', 'wpyeg_defaults_privacy_comment_callbacks', PHP_INT_MAX );
+
 		// The single-item REST route builds no query; guard its dispatch only.
 		add_filter( 'rest_request_before_callbacks', 'wpyeg_defaults_guard_rest_comment', 10, 3 );
 
@@ -1758,11 +1764,15 @@ function wpyeg_defaults_jetpack_warning( $key ) {
 }
 
 /**
- * Comment types that keep working while comments are disabled.
+ * Comment types that always keep working while comments are disabled.
  *
  * WordPress 6.9's Notes feature stores editorial notes as comments of type
  * `note`. They are not public commentary and have nothing to do with the comment
  * form, so switching comments off must not take them with it.
+ *
+ * An override, not the gate: only the visitor types in
+ * wpyeg_defaults_hidden_comment_types() are hidden, and a type named here
+ * passes even if that list names it too.
  *
  * Deliberately does NOT include `comment`: see wpyeg_defaults_empty_comment_queries().
  *
@@ -1770,6 +1780,85 @@ function wpyeg_defaults_jetpack_warning( $key ) {
  */
 function wpyeg_defaults_allowed_comment_types() {
 	return array_map( 'strval', (array) apply_filters( 'wpyeg_allowed_comment_types', array( 'note' ) ) );
+}
+
+/**
+ * Comment types that "comments off" hides: the ones visitors write.
+ *
+ * Up to 1.3.x only `note` got through and every other type was hidden. That
+ * took more than comments with it. WordPress 7.2 stores Note reactions as type
+ * `reaction`: the reactor list came back empty, removing one answered 404, and
+ * deleting a Note left its reactions behind. WooCommerce stores order notes as
+ * `order_note`, and they vanished from the order screen, its REST API and My
+ * Account. Ported from Keel (newlocalmedia/Keel#444).
+ *
+ * Those are records other code keeps behind its own permission checks, so only
+ * visitor types are hidden: comments (`''` is how older rows store one),
+ * pingbacks, trackbacks and WooCommerce product reviews, which were hidden
+ * before too.
+ *
+ * @return string[]
+ */
+function wpyeg_defaults_hidden_comment_types() {
+	return array_map(
+		'strval',
+		(array) apply_filters( 'wpyeg_hidden_comment_types', array( '', 'comment', 'pingback', 'trackback', 'review' ) )
+	);
+}
+
+/**
+ * A comment type as the database compares it, or null when that can't be told.
+ *
+ * MySQL's usual collations ignore case and trailing spaces, so
+ * `type => 'Comment '` finds the same rows as `comment`; most also ignore
+ * accents and some characters PHP can't reproduce. So the type is lowercased
+ * and trimmed, and one holding anything but ASCII letters, digits, `_` and `-`
+ * answers null, which callers treat as hidden.
+ *
+ * @param mixed $type A stored comment type or a query type value.
+ * @return string|null
+ */
+function wpyeg_defaults_normalize_comment_type( $type ) {
+	$type = strtolower( trim( (string) $type ) );
+
+	return preg_match( '/^[a-z0-9_-]*$/', $type ) ? $type : null;
+}
+
+/**
+ * Whether a comment type is one that "comments off" hides.
+ *
+ * Takes query values as well as stored types: `all` and `comments` include
+ * comments, and `pings` is pingbacks and trackbacks.
+ *
+ * @param string $type A stored comment type or a query type value.
+ * @return bool
+ */
+function wpyeg_defaults_is_hidden_comment_type( $type ) {
+	$type = wpyeg_defaults_normalize_comment_type( $type );
+
+	if ( null === $type ) {
+		return true;
+	}
+
+	if ( in_array( $type, array_map( 'wpyeg_defaults_normalize_comment_type', wpyeg_defaults_allowed_comment_types() ), true ) ) {
+		return false;
+	}
+
+	if ( in_array( $type, array( 'all', 'comments', 'pings' ), true ) ) {
+		return true;
+	}
+
+	return in_array( $type, array_map( 'wpyeg_defaults_normalize_comment_type', wpyeg_defaults_hidden_comment_types() ), true );
+}
+
+/**
+ * Whether a comment type is one "comments off" leaves alone (an array_filter callback).
+ *
+ * @param string $type A comment type.
+ * @return bool
+ */
+function wpyeg_defaults_is_visible_comment_type( $type ) {
+	return ! wpyeg_defaults_is_hidden_comment_type( $type );
 }
 
 /**
@@ -1788,6 +1877,14 @@ function wpyeg_defaults_allowed_comment_types() {
  * `GET /wp/v2/comments` arrives asking for exactly that type. Exempting it would
  * leave the main exposure open while looking careful.
  *
+ * - A query that names no type (or only `all`) runs with the visitor types
+ *   excluded, so it returns what it would without this plugin, less comments.
+ *   WooCommerce reads a customer's order notes this way ('type' => '').
+ * - A query that names only other types (`note`, `reaction`, `order_note`)
+ *   runs untouched, under that type's own checks.
+ * - A query that names both has the visitor types taken out of `type` and
+ *   `type__in`, so one allowed type is not a passport for the rest.
+ *
  * Nothing is deleted. Turn the default off and every comment is queryable again.
  *
  * @param array|int|null    $comment_data Short-circuit value, null to run the query.
@@ -1795,16 +1892,21 @@ function wpyeg_defaults_allowed_comment_types() {
  * @return array|int|null
  */
 function wpyeg_defaults_empty_comment_queries( $comment_data, $query ) {
+	// Core's personal data exporter or eraser is running: see
+	// wpyeg_defaults_privacy_comment_callbacks().
+	if ( ! empty( $GLOBALS['wpyeg_defaults_privacy_comment_request'] ) ) {
+		return $comment_data;
+	}
+
 	// Without query vars there is no way to tell an allowed type from a
 	// disallowed one, so answer empty rather than guess open.
 	if ( ! is_object( $query ) || ! isset( $query->query_vars ) || ! is_array( $query->query_vars ) ) {
 		return array();
 	}
 
-	$allowed = wpyeg_defaults_allowed_comment_types();
-
 	// Both query vars accept a string or an array.
 	$requested = array();
+	$visible   = array();
 	foreach ( array( 'type', 'type__in' ) as $var ) {
 		$value = isset( $query->query_vars[ $var ] ) ? $query->query_vars[ $var ] : '';
 
@@ -1812,23 +1914,33 @@ function wpyeg_defaults_empty_comment_queries( $comment_data, $query ) {
 			continue;
 		}
 
-		$requested = array_merge( $requested, array_map( 'strval', (array) $value ) );
+		$types           = array_map( 'strval', (array) $value );
+		$requested       = array_merge( $requested, $types );
+		$visible[ $var ] = array_values( array_filter( $types, 'wpyeg_defaults_is_visible_comment_type' ) );
 	}
 
-	if ( ! empty( $requested ) ) {
-		$allowed_requested = array_values( array_unique( array_intersect( $requested, $allowed ) ) );
+	if ( array() === array_diff( array_map( 'wpyeg_defaults_normalize_comment_type', $requested ), array( 'all' ) ) ) {
+		$not_in = isset( $query->query_vars['type__not_in'] ) ? array_map( 'strval', (array) $query->query_vars['type__not_in'] ) : array();
+		$hidden = array_filter( wpyeg_defaults_hidden_comment_types(), 'wpyeg_defaults_is_hidden_comment_type' );
 
-		if ( ! empty( $allowed_requested ) ) {
-			// A mixed query must not use one allowed type as a passport for every
-			// disallowed type beside it. WP_Comment_Query merges `type` and
-			// `type__in`, so replace both inputs with the allowed intersection.
-			if ( count( $allowed_requested ) !== count( array_unique( $requested ) ) ) {
-				$query->query_vars['type']     = '';
-				$query->query_vars['type__in'] = $allowed_requested;
+		$query->query_vars['type__not_in'] = array_values( array_unique( array_merge( $not_in, array_filter( $hidden, 'strlen' ) ) ) );
+
+		return $comment_data;
+	}
+
+	$visible_count = 0;
+	foreach ( $visible as $types ) {
+		$visible_count += count( $types );
+	}
+
+	if ( 0 < $visible_count ) {
+		if ( $visible_count < count( $requested ) ) {
+			foreach ( $visible as $var => $types ) {
+				$query->query_vars[ $var ] = $types;
 			}
-
-			return $comment_data;
 		}
+
+		return $comment_data;
 	}
 
 	// A count query expects a number, not a list.
@@ -1840,6 +1952,74 @@ function wpyeg_defaults_empty_comment_queries( $comment_data, $query ) {
 }
 
 /**
+ * Let core's personal data exporter and eraser see stored comments.
+ *
+ * Both find a person's comments with an untyped get_comments() by email.
+ * Answered empty, an export left out every comment the person wrote and an
+ * erase left their name, email and IP address in place.
+ *
+ * @param array $callbacks Registered exporters or erasers, keyed by ID.
+ * @return array
+ */
+function wpyeg_defaults_privacy_comment_callbacks( $callbacks ) {
+	if ( ! is_array( $callbacks ) || ! isset( $callbacks['wordpress-comments']['callback'] ) ) {
+		return $callbacks;
+	}
+
+	$wrappers = array(
+		'wp_comments_personal_data_exporter' => 'wpyeg_defaults_export_comment_personal_data',
+		'wp_comments_personal_data_eraser'   => 'wpyeg_defaults_erase_comment_personal_data',
+	);
+	$callback = $callbacks['wordpress-comments']['callback'];
+
+	if ( is_string( $callback ) && isset( $wrappers[ $callback ] ) ) {
+		$callbacks['wordpress-comments']['callback'] = $wrappers[ $callback ];
+	}
+
+	return $callbacks;
+}
+
+/**
+ * Run a core personal data callback with the comment query filter stood down.
+ *
+ * @param callable $callback      Core's exporter or eraser.
+ * @param string   $email_address The requester's email address.
+ * @param int      $page          Page of results.
+ * @return array
+ */
+function wpyeg_defaults_run_privacy_comment_callback( $callback, $email_address, $page ) {
+	$GLOBALS['wpyeg_defaults_privacy_comment_request'] = true;
+
+	try {
+		return call_user_func( $callback, $email_address, $page );
+	} finally {
+		unset( $GLOBALS['wpyeg_defaults_privacy_comment_request'] );
+	}
+}
+
+/**
+ * Core's comment exporter, run so it can find stored comments.
+ *
+ * @param string $email_address The requester's email address.
+ * @param int    $page          Page of results.
+ * @return array
+ */
+function wpyeg_defaults_export_comment_personal_data( $email_address, $page = 1 ) {
+	return wpyeg_defaults_run_privacy_comment_callback( 'wp_comments_personal_data_exporter', $email_address, $page );
+}
+
+/**
+ * Core's comment eraser, run so it can find stored comments.
+ *
+ * @param string $email_address The requester's email address.
+ * @param int    $page          Page of results.
+ * @return array
+ */
+function wpyeg_defaults_erase_comment_personal_data( $email_address, $page = 1 ) {
+	return wpyeg_defaults_run_privacy_comment_callback( 'wp_comments_personal_data_eraser', $email_address, $page );
+}
+
+/**
  * Refuse disallowed comment types on the REST single-item route.
  *
  * The controller reads through get_comment() without building a comment query.
@@ -1847,8 +2027,8 @@ function wpyeg_defaults_empty_comment_queries( $comment_data, $query ) {
  * real comments internally, particularly wp_delete_post()'s comment cleanup.
  * Older core versions also dereference the filtered object for ARRAY_A/ARRAY_N.
  * This hook runs after route matching and validation, and works on WordPress
- * 6.4 (the plugin's minimum), including internal REST requests. Allowed types
- * such as Block Notes remain available.
+ * 6.4 (the plugin's minimum), including internal REST requests. Notes, their
+ * reactions and allowed types remain available.
  *
  * @param mixed           $result  A prior short-circuit result, or null.
  * @param array           $handler Matched route handler (unused).
@@ -1873,8 +2053,14 @@ function wpyeg_defaults_guard_rest_comment( $result, $handler, $request ) {
 		return $result; // Core supplies the missing-ID error.
 	}
 
-	$type = '' === (string) $comment->comment_type ? 'comment' : (string) $comment->comment_type;
-	if ( in_array( $type, wpyeg_defaults_allowed_comment_types(), true ) ) {
+	/*
+	 * Core's own comments route serves comments, Notes and reactions. Visitor
+	 * types are refused; so is another plugin's private type (a WooCommerce
+	 * order note), which that plugin answers on its own routes.
+	 */
+	$type       = (string) $comment->comment_type;
+	$core_types = array_map( 'wpyeg_defaults_normalize_comment_type', array_merge( array( 'note', 'reaction' ), wpyeg_defaults_allowed_comment_types() ) );
+	if ( ! wpyeg_defaults_is_hidden_comment_type( $type ) && in_array( wpyeg_defaults_normalize_comment_type( $type ), $core_types, true ) ) {
 		return $result;
 	}
 
