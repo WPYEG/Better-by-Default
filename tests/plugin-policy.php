@@ -3288,9 +3288,26 @@ wpyeg_test_assert(
 	'An empty allowed-type list closes even note queries.'
 );
 unset( $GLOBALS['wpyeg_test_filter_values']['wpyeg_allowed_comment_types'] );
+$untyped_count_query = wpyeg_test_comment_query( array( 'count' => true ) );
 wpyeg_test_assert(
-	0 === wpyeg_defaults_empty_comment_queries( null, wpyeg_test_comment_query( array( 'count' => true ) ) ),
-	'A count query is answered with 0, not an array.'
+	null === wpyeg_defaults_empty_comment_queries( null, $untyped_count_query ),
+	'An untyped count query runs, narrowed rather than answered 0.'
+);
+wpyeg_test_assert(
+	in_array( 'comment', (array) ( $untyped_count_query->query_vars['type__not_in'] ?? array() ), true ),
+	'An untyped count query excludes comment.'
+);
+wpyeg_test_assert(
+	0 === wpyeg_defaults_empty_comment_queries(
+		null,
+		wpyeg_test_comment_query(
+			array(
+				'type'  => 'comment',
+				'count' => true,
+			)
+		)
+	),
+	'A hidden-type count query is answered with 0, not an array.'
 );
 wpyeg_test_assert(
 	array() === wpyeg_defaults_empty_comment_queries( null, null ),
