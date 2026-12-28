@@ -3234,10 +3234,26 @@ wpyeg_test_assert(
 	array() === wpyeg_defaults_empty_comment_queries( null, wpyeg_test_comment_query( array( 'type' => 'comment' ) ) ),
 	'A type=comment query is answered empty — that is every GET /wp/v2/comments.'
 );
+// An untyped query runs with every visitor type excluded, so the other types
+// it returns (WooCommerce reads a customer's order notes this way) still come
+// back. Each excluded and kept type is written out rather than read from the code.
+$untyped_comment_query = wpyeg_test_comment_query( array() );
 wpyeg_test_assert(
-	array() === wpyeg_defaults_empty_comment_queries( null, wpyeg_test_comment_query( array() ) ),
-	'An untyped comment query is answered empty.'
+	null === wpyeg_defaults_empty_comment_queries( null, $untyped_comment_query ),
+	'An untyped comment query runs, narrowed rather than emptied.'
 );
+foreach ( array( 'comment', 'pingback', 'trackback', 'review' ) as $wpyeg_hidden_type ) {
+	wpyeg_test_assert(
+		in_array( $wpyeg_hidden_type, (array) ( $untyped_comment_query->query_vars['type__not_in'] ?? array() ), true ),
+		"An untyped comment query excludes {$wpyeg_hidden_type}."
+	);
+}
+foreach ( array( 'note', 'reaction', 'order_note' ) as $wpyeg_kept_type ) {
+	wpyeg_test_assert(
+		! in_array( $wpyeg_kept_type, (array) ( $untyped_comment_query->query_vars['type__not_in'] ?? array() ), true ),
+		"An untyped comment query does not exclude {$wpyeg_kept_type}."
+	);
+}
 wpyeg_test_assert(
 	null === wpyeg_defaults_empty_comment_queries( null, wpyeg_test_comment_query( array( 'type' => 'note' ) ) ),
 	'A note query runs normally.'
