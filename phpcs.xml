@@ -9,6 +9,17 @@
 	<arg name="parallel" value="8" />
 	<rule ref="WordPress" />
 	<!--
+		Unused and undefined variables, the check Happy Prime's coding standard
+		adds on top of WordPress (sirbrillig/phpcs-variable-analysis). Unused
+		function parameters are left to Generic.CodeAnalysis.UnusedFunctionParameter,
+		which WordPress already runs, so the two don't flag the same line.
+	-->
+	<rule ref="VariableAnalysis">
+		<properties>
+			<property name="allowUnusedFunctionParameters" value="true" />
+		</properties>
+	</rule>
+	<!--
 		tests/ and bin/ are CLI scripts, not WordPress runtime code: they report
 		through STDOUT/STDERR and read the source tree directly, so the WP
 		filesystem-API and i18n rules do not apply to them.
