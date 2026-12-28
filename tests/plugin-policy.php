@@ -3287,7 +3287,23 @@ wpyeg_test_assert(
 	array() === wpyeg_defaults_empty_comment_queries( null, wpyeg_test_comment_query( array( 'type' => 'note' ) ) ),
 	'An empty allowed-type list closes even note queries.'
 );
+// `all` asks core for Notes and reactions too, so with Notes closed they have to
+// be excluded by name.
+$notes_closed_all_query = wpyeg_test_comment_query( array( 'type' => 'all' ) );
+wpyeg_defaults_empty_comment_queries( null, $notes_closed_all_query );
+foreach ( array( 'comment', 'note', 'reaction' ) as $wpyeg_closed_type ) {
+	wpyeg_test_assert(
+		in_array( $wpyeg_closed_type, (array) ( $notes_closed_all_query->query_vars['type__not_in'] ?? array() ), true ),
+		"With note off the allowed list, a type=all query excludes {$wpyeg_closed_type}."
+	);
+}
 unset( $GLOBALS['wpyeg_test_filter_values']['wpyeg_allowed_comment_types'] );
+$notes_open_all_query = wpyeg_test_comment_query( array( 'type' => 'all' ) );
+wpyeg_defaults_empty_comment_queries( null, $notes_open_all_query );
+wpyeg_test_assert(
+	array() === array_intersect( array( 'note', 'reaction' ), (array) ( $notes_open_all_query->query_vars['type__not_in'] ?? array() ) ),
+	'With Notes allowed, a type=all query keeps notes and reactions.'
+);
 $untyped_count_query = wpyeg_test_comment_query( array( 'count' => true ) );
 wpyeg_test_assert(
 	null === wpyeg_defaults_empty_comment_queries( null, $untyped_count_query ),

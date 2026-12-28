@@ -1934,7 +1934,9 @@ function wpyeg_defaults_empty_comment_queries( $comment_data, $query ) {
 
 	if ( array() === array_diff( array_map( 'wpyeg_defaults_normalize_comment_type', $requested ), array( 'all' ) ) ) {
 		$not_in = isset( $query->query_vars['type__not_in'] ) ? array_map( 'strval', (array) $query->query_vars['type__not_in'] ) : array();
-		$hidden = array_filter( wpyeg_defaults_hidden_comment_types(), 'wpyeg_defaults_is_hidden_comment_type' );
+		// `all` also asks for Notes and reactions, which are hidden only when
+		// `note` is off the allowed list, so they are checked here too.
+		$hidden = array_filter( array_merge( wpyeg_defaults_hidden_comment_types(), array( 'note', 'reaction' ) ), 'wpyeg_defaults_is_hidden_comment_type' );
 
 		$query->query_vars['type__not_in'] = array_values( array_unique( array_merge( $not_in, array_filter( $hidden, 'strlen' ) ) ) );
 
