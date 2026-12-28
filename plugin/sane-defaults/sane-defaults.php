@@ -1858,7 +1858,7 @@ function wpyeg_defaults_is_hidden_comment_type( $type ) {
 	// Notes are on the allowed list by default, and taking them off it is how a
 	// site closes them too. Their reactions go with them.
 	if ( in_array( $type, array( 'note', 'reaction' ), true ) ) {
-		return true;
+		return ! in_array( 'note', array_map( 'wpyeg_defaults_normalize_comment_type', wpyeg_defaults_allowed_comment_types() ), true );
 	}
 
 	return in_array( $type, array_map( 'wpyeg_defaults_normalize_comment_type', wpyeg_defaults_hidden_comment_types() ), true );
