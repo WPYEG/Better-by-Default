@@ -988,12 +988,17 @@ function wpyeg_defaults_bootstrap() {
 		add_action( 'admin_init', 'wpyeg_defaults_close_edit_comment_screen' );
 
 		// The classic Recent Comments widget finds nothing, so it prints a
-		// heading over an empty list. Unregister it.
-		add_action(
-			'widgets_init',
-			function () {
-				unregister_widget( 'WP_Widget_Recent_Comments' );
-			}
+		// heading over an empty list. Skip it rather than unregister it: an
+		// unregistered widget's sidebar placement can be dropped when
+		// WordPress reconciles sidebars, so turning comments back on would
+		// leave it under Inactive Widgets.
+		add_filter(
+			'widget_display_callback',
+			function ( $instance, $widget ) {
+				return $widget instanceof WP_Widget_Recent_Comments ? false : $instance;
+			},
+			10,
+			2
 		);
 
 		add_action(
@@ -2243,8 +2248,10 @@ function wpyeg_defaults_suppress_comment_blocks( $block_content, $block ) {
  * for anyone who types the URL, and lists every stored comment. Send it to
  * the dashboard.
  *
- * A request for one type that "comments off" leaves alone (a plugin linking
- * to its own list with `comment_type=`) still opens.
+ * Every request is sent away, whatever `comment_type` it names. The screen
+ * runs its bulk actions before it builds the filtered list, and Empty Spam
+ * and Empty Trash select rows by status alone, so a list opened for one
+ * visible type could still change or delete hidden comments.
  *
  * @return void
  */
@@ -2252,13 +2259,6 @@ function wpyeg_defaults_close_comments_screen() {
 	global $pagenow;
 
 	if ( 'edit-comments.php' !== $pagenow ) {
-		return;
-	}
-
-	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only routing check; nothing is changed.
-	$type = isset( $_GET['comment_type'] ) ? sanitize_key( wp_unslash( $_GET['comment_type'] ) ) : '';
-
-	if ( '' !== $type && ! wpyeg_defaults_is_hidden_comment_type( $type ) ) {
 		return;
 	}
 
@@ -2272,7 +2272,7 @@ function wpyeg_defaults_close_comments_screen() {
  * The comment.php screen opens by URL even with the menu gone, and shows the
  * stored comment. Every single-comment action there (edit, the approve, spam,
  * trash and delete confirmations, and saving an edit) names its comment as
- * `c` or `comment_ID`, so the type check covers all of them.
+ * `c` or `comment_ID`, so checking both covers all of them.
  *
  * Only hidden types are refused. A Note, or another type the setting leaves
  * alone, keeps its Edit screen; refusing every type, as Turn Comments Off does,
@@ -2287,22 +2287,26 @@ function wpyeg_defaults_close_edit_comment_screen() {
 		return;
 	}
 
-	// phpcs:disable WordPress.Security.NonceVerification -- Only reads the ID to decide whether to refuse; core checks the nonce for any change.
-	$id = 0;
-	if ( isset( $_REQUEST['c'] ) ) {
-		$id = absint( $_REQUEST['c'] );
-	} elseif ( isset( $_POST['comment_ID'] ) ) {
-		$id = absint( $_POST['comment_ID'] );
-	}
+	// Core reads `c` for every action except saving an edit, which reads the
+	// posted `comment_ID`. Check both, and refuse when either names a hidden
+	// comment.
+	// phpcs:disable WordPress.Security.NonceVerification -- Only reads the IDs to decide whether to refuse; core checks the nonce for any change.
+	$ids = array(
+		isset( $_REQUEST['c'] ) && is_scalar( $_REQUEST['c'] ) ? absint( $_REQUEST['c'] ) : 0,
+		isset( $_POST['comment_ID'] ) && is_scalar( $_POST['comment_ID'] ) ? absint( $_POST['comment_ID'] ) : 0,
+	);
 	// phpcs:enable WordPress.Security.NonceVerification
 
-	if ( ! $id ) {
-		return;
+	$hidden = false;
+	foreach ( array_unique( array_filter( $ids ) ) as $id ) {
+		$comment = get_comment( $id );
+		if ( $comment instanceof WP_Comment && wpyeg_defaults_is_hidden_comment_type( $comment->comment_type ) ) {
+			$hidden = true;
+			break;
+		}
 	}
 
-	$comment = get_comment( $id );
-
-	if ( ! $comment instanceof WP_Comment || ! wpyeg_defaults_is_hidden_comment_type( $comment->comment_type ) ) {
+	if ( ! $hidden ) {
 		return;
 	}
 
