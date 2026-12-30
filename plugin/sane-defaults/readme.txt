@@ -105,6 +105,14 @@ No. Breach screening asks Have I Been Pwned whether a password appears in a know
 
 Yes, and you do not have to justify it. It is the only thing this plugin does that leaves your server, so it has a switch. Add `define( 'WPYEG_DISABLE_HIBP', true );` to `wp-config.php` for the whole site, or filter `wpyeg_disable_hibp` when the decision depends on the individual password. With it off, no request is made and the check answers "not breached" — the same thing it answers when the API is unreachable, since the check fails open either way. The length minimum, the blocklist, and the personal-context checks are all local and keep working.
 
+= Does "Disable comments" hide WooCommerce product reviews? =
+
+Yes. WooCommerce stores reviews as comments of type `review`, so with the setting on they don't show on product pages, customers can't leave new ones, and a review's Edit screen is closed. Nothing is deleted. To keep reviews while comments stay off, add `review` to the `wpyeg_allowed_comment_types` filter:
+
+`add_filter( 'wpyeg_allowed_comment_types', function ( $types ) { $types[] = 'review'; return $types; } );`
+
+Notes, Note reactions and WooCommerce order notes are never hidden.
+
 = Can I use it as an mu-plugin? =
 
 Yes. Drop the main PHP file into `wp-content/mu-plugins/` so the policy survives theme switches and can't be deactivated. You lose the settings screen convenience when loaded that way.

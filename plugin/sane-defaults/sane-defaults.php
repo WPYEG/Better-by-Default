@@ -220,7 +220,7 @@ function wpyeg_defaults_schema() {
 			'group'   => 'content',
 			'section' => 'comments',
 			'label'   => 'Disable comments, trackbacks and pingbacks',
-			'help'    => 'Prevents new comments, trackbacks and pingbacks. Hides existing comments from visitors and removes the Comments menu. Editorial notes remain available.',
+			'help'    => 'Prevents new comments, trackbacks and pingbacks. Hides existing comments from visitors and removes the Comments menu. WooCommerce product reviews are hidden too, and their Edit screens are closed. Editorial notes remain available.',
 		),
 		'disable_pingbacks'               => array(
 			'default' => 'yes',
