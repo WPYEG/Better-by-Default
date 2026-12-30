@@ -120,6 +120,7 @@ Yes. Drop the main PHP file into `wp-content/mu-plugins/` so the policy survives
 == Changelog ==
 
 = 1.4.1 =
+* With comments disabled, the Edit Comment screen follows the action WordPress really runs, so a request that mixes a Note’s ID with a posted delete, a trash or spam link, or an array-shaped comment ID can no longer delete, trash, spam or show a hidden comment.
 * With comments disabled, the Reply, Approve and Reply, Quick Edit, Approve, Unapprove, Spam, Trash, Restore and Delete requests the comment screens send through admin-ajax now refuse a hidden comment, even when someone builds the request by hand, and WooCommerce’s order-note delete can no longer delete one. Notes, reactions, WooCommerce order notes and any type a site keeps visible work as before.
 * With comments disabled, the Comments and Edit Comment screens no longer open by URL for a comment, pingback or review (Notes still open). The WordPress 7.2 comment count and comment link blocks are hidden, and the classic Recent Comments widget is skipped but keeps its place in the sidebar.
 * WooCommerce product reviews stay hidden with comments, and their Edit screens are closed too. The setting's help now says so and shows how to keep reviews.
