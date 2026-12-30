@@ -2272,7 +2272,7 @@ function wpyeg_defaults_close_comments_screen() {
  * The comment.php screen opens by URL even with the menu gone, and shows the
  * stored comment. Every single-comment action there (edit, the approve, spam,
  * trash and delete confirmations, and saving an edit) names its comment as
- * `c` or `comment_ID`, so checking both covers all of them.
+ * `c` or `comment_ID`, so checking the one core reads covers all of them.
  *
  * Only hidden types are refused. A Note, or another type the setting leaves
  * alone, keeps its Edit screen; refusing every type, as Turn Comments Off does,
@@ -2287,24 +2287,17 @@ function wpyeg_defaults_close_edit_comment_screen() {
 		return;
 	}
 
-	// Core reads `c` for every action except saving an edit, which reads the
-	// posted `comment_ID`. Check both, and refuse when either names a hidden
-	// comment.
-	// phpcs:disable WordPress.Security.NonceVerification -- Only reads the IDs to decide whether to refuse; core checks the nonce for any change.
-	$ids = array(
-		isset( $_REQUEST['c'] ) && is_scalar( $_REQUEST['c'] ) ? absint( $_REQUEST['c'] ) : 0,
-		isset( $_POST['comment_ID'] ) && is_scalar( $_POST['comment_ID'] ) ? absint( $_POST['comment_ID'] ) : 0,
-	);
+	// Check the comment core will act on. Saving an edit (`editedcomment`)
+	// reads only the posted `comment_ID`; every other action reads `c`.
+	// phpcs:disable WordPress.Security.NonceVerification -- Only reads the action and ID to decide whether to refuse; core checks the nonce for any change.
+	$action = isset( $_REQUEST['action'] ) && is_scalar( $_REQUEST['action'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['action'] ) ) : '';
+	$field  = 'editedcomment' === $action ? 'comment_ID' : 'c';
+	$source = 'editedcomment' === $action ? $_POST : $_REQUEST;
+	$id     = isset( $source[ $field ] ) && is_scalar( $source[ $field ] ) ? absint( $source[ $field ] ) : 0;
 	// phpcs:enable WordPress.Security.NonceVerification
 
-	$hidden = false;
-	foreach ( array_unique( array_filter( $ids ) ) as $id ) {
-		$comment = get_comment( $id );
-		if ( $comment instanceof WP_Comment && wpyeg_defaults_is_hidden_comment_type( $comment->comment_type ) ) {
-			$hidden = true;
-			break;
-		}
-	}
+	$comment = $id ? get_comment( $id ) : null;
+	$hidden  = $comment instanceof WP_Comment && wpyeg_defaults_is_hidden_comment_type( $comment->comment_type );
 
 	if ( ! $hidden ) {
 		return;
