@@ -986,6 +986,7 @@ function wpyeg_defaults_bootstrap() {
 		// the Edit Comment screen for hidden types, so neither opens by URL.
 		add_action( 'admin_init', 'wpyeg_defaults_close_comments_screen' );
 		add_action( 'admin_init', 'wpyeg_defaults_close_edit_comment_screen' );
+		add_action( 'admin_init', 'wpyeg_defaults_close_comment_ajax' );
 
 		// The classic Recent Comments widget finds nothing, so it prints a
 		// heading over an empty list. Skip it rather than unregister it: an
@@ -2308,6 +2309,77 @@ function wpyeg_defaults_close_edit_comment_screen() {
 		'',
 		array( 'response' => 403 )
 	);
+}
+
+/**
+ * Refuse the admin-ajax comment actions for the types "comments off" hides.
+ *
+ * Closing the Comments and Edit Comment screens leaves core's admin-ajax
+ * handlers, which those screens call but which answer any signed-in user
+ * who has the comment's capability and nonce:
+ *
+ * - `replyto-comment` approves a pending parent (`approve_parent`) before
+ *   the reply itself is refused, so a reply is refused when its parent or
+ *   its own type is hidden;
+ * - `edit-comment` (Quick Edit) changes the text, author or status;
+ * - `dim-comment` and `delete-comment` approve, unapprove, spam, trash,
+ *   restore or delete;
+ * - `get-comments` lists a post's comments for the Comments meta box, which
+ *   is gone with comment support, like the Comments screen.
+ *
+ * Each ID is read the way core reads it, so the comment checked is the one
+ * core acts on. A Note, a reaction, an order note or another type the
+ * setting leaves alone keeps working.
+ *
+ * @return void
+ */
+function wpyeg_defaults_close_comment_ajax() {
+	if ( ! wp_doing_ajax() ) {
+		return;
+	}
+
+	// phpcs:disable WordPress.Security.NonceVerification, WordPress.Security.ValidatedSanitizedInput -- Only reads the action and IDs, cast as core casts them, to decide whether to refuse; core checks the nonce for any change.
+	$action = isset( $_REQUEST['action'] ) && is_string( $_REQUEST['action'] ) ? $_REQUEST['action'] : '';
+	$hidden = false;
+
+	switch ( $action ) {
+		case 'get-comments':
+			$hidden = true;
+			break;
+
+		case 'delete-comment':
+		case 'dim-comment':
+			$hidden = wpyeg_defaults_comment_id_is_hidden( isset( $_POST['id'] ) ? (int) $_POST['id'] : 0 );
+			break;
+
+		case 'edit-comment':
+			$hidden = wpyeg_defaults_comment_id_is_hidden( isset( $_POST['comment_ID'] ) ? (int) $_POST['comment_ID'] : 0 );
+			break;
+
+		case 'replyto-comment':
+			$type   = isset( $_POST['comment_type'] ) ? $_POST['comment_type'] : 'comment';
+			$hidden = ! is_string( $type )
+				|| wpyeg_defaults_is_hidden_comment_type( $type )
+				|| wpyeg_defaults_comment_id_is_hidden( isset( $_POST['comment_ID'] ) ? absint( $_POST['comment_ID'] ) : 0 );
+			break;
+	}
+	// phpcs:enable WordPress.Security.NonceVerification, WordPress.Security.ValidatedSanitizedInput
+
+	if ( $hidden ) {
+		wp_die( -1, 403 );
+	}
+}
+
+/**
+ * Whether a stored comment exists and is of a type "comments off" hides.
+ *
+ * @param int $id Comment ID, as the caller's handler reads it.
+ * @return bool
+ */
+function wpyeg_defaults_comment_id_is_hidden( $id ) {
+	$comment = $id > 0 ? get_comment( $id ) : null;
+
+	return $comment instanceof WP_Comment && wpyeg_defaults_is_hidden_comment_type( $comment->comment_type );
 }
 
 /**
