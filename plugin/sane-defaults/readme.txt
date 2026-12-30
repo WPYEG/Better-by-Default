@@ -4,7 +4,7 @@ Tags: security, updates, defaults, performance, cleanup
 Requires at least: 6.4
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.4.0
+Stable tag: 1.4.1
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -119,6 +119,12 @@ Yes. Drop the main PHP file into `wp-content/mu-plugins/` so the policy survives
 
 == Changelog ==
 
+= 1.4.1 =
+* With comments disabled, the Edit Comment screen follows the action WordPress really runs, so a request that mixes a Note’s ID with a posted delete, a trash or spam link, or an array-shaped comment ID can no longer delete, trash, spam or show a hidden comment.
+* With comments disabled, the Reply, Approve and Reply, Quick Edit, Approve, Unapprove, Spam, Trash, Restore and Delete requests the comment screens send through admin-ajax now refuse a hidden comment, even when someone builds the request by hand, and WooCommerce’s order-note delete can no longer delete one. Notes, reactions, WooCommerce order notes and any type a site keeps visible work as before.
+* With comments disabled, the Comments and Edit Comment screens no longer open by URL for a comment, pingback or review (Notes still open). The WordPress 7.2 comment count and comment link blocks are hidden, and the classic Recent Comments widget is skipped but keeps its place in the sidebar.
+* WooCommerce product reviews stay hidden with comments, and their Edit screens are closed too. The setting's help now says so and shows how to keep reviews.
+
 = 1.4.0 =
 * "Disable comments" now hides only the comment types visitors write: ordinary comments, pingbacks, trackbacks and product reviews. It used to let only Notes through and hide every other type, which on WordPress 7.2 emptied the list of who reacted to a Note, made removing a reaction answer 404 and left reactions behind when a Note was deleted. It also hid WooCommerce order notes from shop staff and customers, and core's personal data export and erase tools found no stored comments. Those all work again. Other plugins' comment types are left to their own permission checks.
 * "Disable comments" also refuses new pingbacks, trackbacks and comments on the way in. Closing comments and pings did not stop every path that stores one, so a pingback or a comment with a variant type (`Comment`) could still be saved.
@@ -224,6 +230,9 @@ Yes. Drop the main PHP file into `wp-content/mu-plugins/` so the policy survives
 * Initial release.
 
 == Upgrade Notice ==
+
+= 1.4.1 =
+With comments disabled, a hidden comment can no longer be replied to, approved, edited or trashed by a hand-sent request, and the comment screens, two WordPress 7.2 comment blocks and the Recent Comments widget stay closed.
 
 = 1.4.0 =
 With comments disabled, Note reactions, WooCommerce order notes and personal data export and erase work again, while visitor comments, pingbacks and trackbacks stay closed. Closed author archives now answer a 404 instead of redirecting home.
